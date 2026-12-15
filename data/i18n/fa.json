@@ -333,8 +333,6 @@
     ["Ctrl + Right-click", "Ctrl + کلیک راست"],
     ["Middle-click", "کلیک وسط ماوس"],
     ["Orbit · Right-click: Translate", "Orbit · کلیک راست: ترجمه"],
-    ["Clipboard fallback for selection button", "پشتیبان کلیپ‌بورد برای دکمه شناور"],
-    ["Helps detect selections in browsers and PDFs that do not expose selected text directly. Brief copy, clipboard is restored", "برای تشخیص متن انتخاب‌شده در مرورگرها و فایل‌های PDF که متن را مستقیم گزارش نمی‌دهند. کپی لحظه‌ای انجام شده و کلیپ‌بورد بازگردانده می‌شود"],
     ["Text formatting", "قالب‌بندی متن"],
     ["Smaller text", "کوچک‌تر کردن متن"],
     ["Larger text", "بزرگ‌تر کردن متن"],

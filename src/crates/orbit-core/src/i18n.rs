@@ -215,7 +215,7 @@ mod tests {
     fn persian_table_covers_all_base_keys_and_extras() {
         let ar = table(UiLang::Ar);
         let fa = table(UiLang::Fa);
-        assert_eq!(fa.exact.len(), 343);
+        assert_eq!(fa.exact.len(), 341);
         assert_eq!(fa.patterns.len(), 29);
         for key in ar.exact.keys() {
             assert!(fa.exact.contains_key(key), "missing base key in fa: {key}");

@@ -24,7 +24,10 @@ use orbit_core::settings::{
     MIN_POPUP_FONT_SIZE,
 };
 use orbit_providers::CancellationToken;
-use orbit_win::{capture::Capture, clipboard, keys, screen, wheel};
+use orbit_win::{
+    capture::{Capture, SelectionProbe},
+    clipboard, keys, screen, wheel,
+};
 use overlay::{Overlay, Win};
 use pipeline::{Popup, Shared};
 use serde_json::{json, Value};
@@ -44,7 +47,7 @@ pub enum Ev {
     DismissBadge,
     QuickOpen(i32, i32),
     SelectionCandidate(i32, i32, bool),
-    ShowBadge(u64, i32, i32, String),
+    ShowBadge(u64, i32, i32, Option<String>),
     Hotkey(u32),
     Ipc(Win, String),
     Loaded(Win),
@@ -715,14 +718,21 @@ impl App {
         }
         self.badge_gen = self.badge_gen.wrapping_add(1);
         let gen = self.badge_gen;
-        let allow_clip = cfg.selection_button_clipboard && is_text_cursor;
         let shared = self.shared.clone();
         std::thread::spawn(move || {
             // Let the source app finish committing the drag/double-click selection to UIA.
             std::thread::sleep(Duration::from_millis(90));
-            let text = shared.capture.capture_selection_at(x, y, allow_clip);
-            if !text.trim().is_empty() {
-                shared.send(Ev::ShowBadge(gen, x, y, text));
+            match shared.capture.probe_selection_at(x, y) {
+                SelectionProbe::Password => {}
+                SelectionProbe::Text(text) => {
+                    shared.send(Ev::ShowBadge(gen, x, y, Some(text)));
+                }
+                // On an I-beam cursor (e.g. browsers/PDFs that hide UIA selections), show the badge without touching
+                // the clipboard; a key copy runs only if the user explicitly clicks the badge.
+                SelectionProbe::Empty if is_text_cursor => {
+                    shared.send(Ev::ShowBadge(gen, x, y, None));
+                }
+                SelectionProbe::Empty => {}
             }
         });
     }
@@ -733,7 +743,7 @@ impl App {
         gen: u64,
         x: i32,
         y: i32,
-        text: String,
+        text: Option<String>,
     ) {
         if gen != self.badge_gen {
             return;
@@ -769,7 +779,7 @@ impl App {
             pw.round() as u32,
             ph.round() as u32,
         );
-        self.badge_text = Some(text);
+        self.badge_text = text;
         self.badge_hovered = false;
         self.badge_hide_at = Some(Instant::now() + Duration::from_secs(4));
         if let Some(b) = self.badge.as_mut() {
@@ -800,19 +810,31 @@ impl App {
                 self.flash(target);
             }
             "badge-translate" => {
-                let text = self.badge_text.take();
+                let text = self.badge_text.take().filter(|t| !t.trim().is_empty());
                 self.badge_hide();
                 self.stop_speaking();
-                if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
-                    let (_tx, rx) = watch::channel(Some(t));
-                    let shared = self.shared.clone();
-                    self.rt.spawn(pipeline::run_pick(
-                        shared,
-                        "translate".into(),
-                        Some(rx),
-                        false,
-                    ));
-                }
+                let rx = match text {
+                    Some(t) => {
+                        let (_tx, rx) = watch::channel(Some(t));
+                        rx
+                    }
+                    None => {
+                        let (tx, rx) = watch::channel(None);
+                        let shared = self.shared.clone();
+                        std::thread::spawn(move || {
+                            let captured = shared.capture.capture_selection();
+                            let _ = tx.send(Some(captured));
+                        });
+                        rx
+                    }
+                };
+                let shared = self.shared.clone();
+                self.rt.spawn(pipeline::run_pick(
+                    shared,
+                    "translate".into(),
+                    Some(rx),
+                    false,
+                ));
             }
             "badge-hover" => {
                 let inside = v["a"][0].as_bool().unwrap_or(false);

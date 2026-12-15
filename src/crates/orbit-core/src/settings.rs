@@ -161,7 +161,6 @@ pub struct Settings {
     pub agent_shortcut: String,
     pub agent_control: bool,
     pub selection_button: bool,
-    pub selection_button_clipboard: bool,
     pub mouse_trigger: MouseTrigger,
     pub popup_font_size: u8,
     pub popup_text_align: PopupTextAlign,
@@ -200,9 +199,8 @@ impl Default for Settings {
             voice_read_answer: false,
             agent_shortcut: "Control+Alt+A".into(),
             agent_control: false,
-            selection_button: true,
-            selection_button_clipboard: true,
-            mouse_trigger: MouseTrigger::AltRight,
+            selection_button: false,
+            mouse_trigger: MouseTrigger::Off,
             popup_font_size: DEFAULT_POPUP_FONT_SIZE,
             popup_text_align: PopupTextAlign::Start,
             popup_text_dir: PopupTextDir::Auto,
@@ -720,7 +718,6 @@ pub fn validate_settings(input: &Value) -> Result<Settings, String> {
         agent_shortcut: agent_sc,
         agent_control: flag("agentControl", false),
         selection_button: flag("selectionButton", d.selection_button),
-        selection_button_clipboard: flag("selectionButtonClipboard", d.selection_button_clipboard),
         mouse_trigger,
         popup_font_size,
         popup_text_align,
@@ -1067,8 +1064,8 @@ mod tests {
     #[test]
     fn mouse_trigger_and_selection_button_validate() {
         let def = Settings::default();
-        assert!(def.selection_button);
-        assert_eq!(def.mouse_trigger, MouseTrigger::AltRight);
+        assert!(!def.selection_button);
+        assert_eq!(def.mouse_trigger, MouseTrigger::Off);
 
         for (raw, expected) in [
             ("off", MouseTrigger::Off),
@@ -1078,10 +1075,10 @@ mod tests {
         ] {
             let mut v = valid();
             v["mouseTrigger"] = json!(raw);
-            v["selectionButton"] = json!(false);
+            v["selectionButton"] = json!(true);
             let s = validate_settings(&v).unwrap();
             assert_eq!(s.mouse_trigger, expected);
-            assert!(!s.selection_button);
+            assert!(s.selection_button);
         }
 
         let mut bad = valid();
@@ -1092,9 +1089,8 @@ mod tests {
         );
 
         let migrated = migrate_settings(&json!({ "language": "French" }));
-        assert!(migrated.selection_button);
-        assert!(migrated.selection_button_clipboard);
-        assert_eq!(migrated.mouse_trigger, MouseTrigger::AltRight);
+        assert!(!migrated.selection_button);
+        assert_eq!(migrated.mouse_trigger, MouseTrigger::Off);
         assert_eq!(migrated.popup_font_size, DEFAULT_POPUP_FONT_SIZE);
         assert_eq!(migrated.popup_text_align, PopupTextAlign::Start);
         assert_eq!(migrated.popup_text_dir, PopupTextDir::Auto);
@@ -1103,12 +1099,10 @@ mod tests {
     #[test]
     fn popup_text_style_validates_and_rejects_bad_bounds() {
         let mut v = valid();
-        v["selectionButtonClipboard"] = json!(false);
         v["popupFontSize"] = json!(18);
         v["popupTextAlign"] = json!("justify");
         v["popupTextDir"] = json!("rtl");
         let s = validate_settings(&v).unwrap();
-        assert!(!s.selection_button_clipboard);
         assert_eq!(s.popup_font_size, 18);
         assert_eq!(s.popup_text_align, PopupTextAlign::Justify);
         assert_eq!(s.popup_text_dir, PopupTextDir::Rtl);

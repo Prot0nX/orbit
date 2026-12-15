@@ -20,7 +20,6 @@ enum Req {
     SelectionAt(i32, i32, Sender<String>),
     PasswordAt(i32, i32, Sender<bool>),
     PasswordFocus(Sender<bool>),
-    QuickPasswordCheck(i32, i32, Sender<bool>),
 }
 
 pub struct Uia {
@@ -109,19 +108,6 @@ impl Uia {
                                 .unwrap_or(true);
                             let _ = reply.send(r);
                         }
-                        Req::QuickPasswordCheck(x, y, reply) => {
-                            // SAFETY: UIA calls on this thread's own objects; single-shot non-blocking check.
-                            let is_pw = auto.as_ref().is_some_and(|a| {
-                                element_is_password(unsafe { a.GetFocusedElement() }) == Some(true)
-                                    || element_is_password(unsafe {
-                                        a.ElementFromPoint(windows::Win32::Foundation::POINT {
-                                            x,
-                                            y,
-                                        })
-                                    }) == Some(true)
-                            });
-                            let _ = reply.send(is_pw);
-                        }
                     }
                 }
             })
@@ -159,15 +145,6 @@ impl Uia {
             return once(timeout.saturating_sub(started.elapsed()));
         }
         String::new()
-    }
-
-    /// Single-shot check returning `true` only when the focused element or element at `(x, y)` explicitly reports `IsPassword = true`.
-    pub fn is_explicitly_password(&self, x: i32, y: i32, timeout: Duration) -> bool {
-        let (rtx, rrx) = channel();
-        if self.tx.send(Req::QuickPasswordCheck(x, y, rtx)).is_err() {
-            return false;
-        }
-        rrx.recv_timeout(timeout).unwrap_or(false)
     }
 
     /// Whether the element under the physical-pixel point is a password box (true also when unknown).
